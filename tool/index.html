@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuzzy DEMATEL pipeline check</title>
+<meta name="claude:search" content="A browser tool that reruns a fuzzy DEMATEL analysis under six computation pipelines and flags criteria whose cause or effect label changes. Paste expert rating matrices or an aggregated fuzzy matrix, pick a linguistic scale, and read a table of prominence, relation, group per pipeline and leave-one-expert-out flips. Datasheet look with a blue title strip and a relation bar chart. Also called a DEMATEL robustness or sensitivity checker.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mut:light-dark(#4a5263,#a3abc0);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d5dcf0,#27304d);--blue:#1240e0;--cause:light-dark(#1240e0,#7d9bff);--eff:light-dark(#5b6476,#9aa3b8);--warn:light-dark(#c2410c,#ff9a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}pre,.scroll{overflow-x:auto}
+button,select,textarea{font:inherit;font-size:16px;color:inherit}button{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>header{background:var(--blue);color:#fff;padding:26px 0 22px}header h1{font-size:clamp(30px,4.6vw,48px)}header p{margin:10px 0 0;max-width:70ch;opacity:.92}</style>
+<header><div class="wrap"><h1>Fuzzy DEMATEL pipeline check</h1><p>Runs your data through six common computation pipelines and a leave-one-expert-out test, then marks every criterion as a stable cause, a stable effect or borderline.</p></div></header>
+<style>.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;padding:22px 0}@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--zone);border:1px solid var(--line);border-radius:8px;padding:18px}.panel h2{font-size:22px;margin-bottom:10px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}textarea{width:100%;min-height:300px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:ui-monospace,Menlo,monospace;font-size:14px;line-height:1.45}
+select{width:100%;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.hint{font-size:13px;color:var(--mut);margin:8px 0 0}.err{color:var(--warn);font-weight:600;font-size:14px}</style>
+<main class="wrap"><div class="grid">
+<section class="panel"><h2>Your data</h2>
+<label for="scale">Linguistic scale (codes 0–4)</label><select id="scale"></select>
+<label for="inp">Expert ratings or aggregated matrix</label><textarea id="inp" spellcheck="false"></textarea>
+<p class="hint">One matrix per expert, codes 0 (no influence) to 4 (very high), rows separated by line breaks, experts by a blank line. Optional first line <code>names: A, B, C</code>. Or paste one aggregated matrix with cells written as (l,m,u). Diagonal values are ignored.</p>
+<p class="hint">Sample data: four invented experts rating six barriers.</p>
+<div class="row"><button class="pri" id="run">Run check</button><button id="reset">Load sample</button><button id="copy">Copy results (CSV)</button></div>
+<p class="err" id="err" role="alert"></p></section>
+<section class="panel" aria-live="polite"><h2 id="headline">Results</h2><p class="hint" id="sub"></p><div id="bars"></div></section>
+</div>
+<style>.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em;align-items:center;gap:8px;margin:7px 0;font-size:14px}.track{position:relative;height:18px;background:var(--bg);border:1px solid var(--line);border-radius:3px}
+.track i{position:absolute;top:0;bottom:0}.track .mid{left:50%;width:1px;background:var(--mut)}.track .band{background:light-dark(#ffe3d1,#3a2416)}
+.v{text-align:end;font-variant-numeric:tabular-nums}.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}th,td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{font-variant-numeric:tabular-nums;text-align:end}.g{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:4px;font-size:12px;font-weight:600;color:#fff}.g.C{background:var(--cause)}.g.E{background:var(--eff)}.g.x{outline:2px solid var(--warn);outline-offset:1px}
+.vd{font-weight:600}.vd.b{color:var(--warn)}.legend{font-size:13px;color:var(--mut);margin:10px 0 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}</style>
+<section class="panel" style="margin-bottom:22px"><h2>Criterion by criterion</h2><div class="scroll"><table class="stack" id="tbl"></table></div>
+<p class="legend">C = cause (D − R &gt; 0), E = effect. P0 reference: common normalization, total relation per component, CFCS. P1 separate normalization of L, M, U. P2 row-sum constant. P3 defuzzify first. P4 graded mean. P5 fuzzy D and R. An outlined chip differs from P0. Borderline = the group changes under P1, P3, P4 or P5, or when one expert is removed. In simulation, labels flagged by the pipelines alone were right only about half the time; but the pipelines catch only about a quarter of expert-sensitive labels, so a stable verdict from an aggregated matrix is weaker evidence than one that also passed the expert-removal test. The shaded band on the chart marks |D − R| within 5% of the largest value.</p></section>
+<section style="padding:0 0 30px;font-size:14px;color:var(--mut)"><p>Method: Çakır, M. — How much do computational choices change fuzzy DEMATEL results? A Monte Carlo multiverse analysis and a pipeline-agreement tool for decision support (manuscript in preparation). Everything runs in your browser; nothing is uploaded.</p></section>
+</main>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>{
+// fuzzy DEMATEL pipeline-agreement core (no DOM)
+const SCALES={
+  li:{name:'Li (1999) / Wu & Lee (2007)',t:[[0,0,.25],[0,.25,.5],[.25,.5,.75],[.5,.75,1],[.75,1,1]]},
+  tseng:{name:'Tseng (2011)',t:[[0,.1,.3],[.1,.3,.5],[.3,.5,.7],[.5,.7,.9],[.7,.9,1]]},
+  bc:{name:'Büyüközkan & Çifçi (2012)',t:[[0,.1,.2],[.2,.3,.4],[.4,.5,.6],[.6,.7,.8],[.8,.9,1]]},
+  zero:{name:'Li with crisp-zero “no influence”',t:[[0,0,0],[0,.25,.5],[.25,.5,.75],[.5,.75,1],[.75,1,1]]}
+};
+const mat=(n,f)=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>f(i,j)));
+function inv(A){const n=A.length,M=A.map((r,i)=>[...r,...mat(n,(a,b)=>a===b?1:0)[i]]);
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+    [M[c],M[p]]=[M[p],M[c]];const d=M[c][c];if(Math.abs(d)<1e-12)throw new Error('singular');
+    for(let k=0;k<2*n;k++)M[c][k]/=d;
+    for(let r=0;r<n;r++)if(r!==c){const f=M[r][c];if(f)for(let k=0;k<2*n;k++)M[r][k]-=f*M[c][k];}}
+  return M.map(r=>r.slice(n));}
+const mul=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+function total(X){const n=X.length;return mul(X,inv(mat(n,(i,j)=>(i===j?1:0)-X[i][j])));}
+const comp=(Z,s)=>Z.map(r=>r.map(c=>c[s]));
+const maxsum=A=>{const n=A.length;let m=0;for(let i=0;i<n;i++){let r=0,c=0;for(let j=0;j<n;j++){r+=A[i][j];c+=A[j][i];}m=Math.max(m,r,c);}return m;};
+const rowmax=A=>Math.max(...A.map(r=>r.reduce((a,b)=>a+b,0)));
+const scale=(A,k)=>A.map(r=>r.map(v=>v/k));
+function cfcsArr(L,M,U){ // arrays of equal shape (flat)
+  const lo=Math.min(...L),hi=Math.max(...U),d=hi-lo>0?hi-lo:1;
+  return L.map((_,i)=>{const xl=(L[i]-lo)/d,xm=(M[i]-lo)/d,xr=(U[i]-lo)/d;
+    const ls=xm/(1+xm-xl),rs=xr/(1+xr-xm);return lo+d*(ls*(1-ls)+rs*rs)/(1-ls+rs);});}
+function cfcsMat(T){const n=T[0].length,f=s=>T[s].flat(),c=cfcsArr(f(0),f(1),f(2));return mat(n,(i,j)=>c[i*n+j]);}
+function out(C){const n=C.length,D=C.map(r=>r.reduce((a,b)=>a+b,0)),R=C[0].map((_,j)=>C.reduce((a,r)=>a+r[j],0));
+  return{P:D.map((d,i)=>d+R[i]),E:D.map((d,i)=>d-R[i])};}
+function pipelines(Z){ // Z: n x n x [l,m,u], zero diagonal
+  const L=comp(Z,0),M=comp(Z,1),U=comp(Z,2),k=maxsum(U),res={};
+  const T0=[L,M,U].map(A=>total(scale(A,k)));res.P0=out(cfcsMat(T0));
+  const T1=[L,M,U].map(A=>total(scale(A,maxsum(A))));res.P1=out(cfcsMat(T1));
+  const kr=rowmax(U);res.P2=out(cfcsMat([L,M,U].map(A=>total(scale(A,kr)))));
+  const Zc=cfcsMat([L,M,U]);res.P3=out(total(scale(Zc,maxsum(Zc))));
+  res.P4=out(mat(L.length,(i,j)=>(T0[0][i][j]+4*T0[1][i][j]+T0[2][i][j])/6));
+  const n=L.length,rs=A=>A.map(r=>r.reduce((a,b)=>a+b,0)),cs=A=>A[0].map((_,j)=>A.reduce((a,r)=>a+r[j],0));
+  const D=T0.map(rs),R=T0.map(cs);
+  res.P5={P:cfcsArr(D[0].map((v,i)=>v+R[0][i]),D[1].map((v,i)=>v+R[1][i]),D[2].map((v,i)=>v+R[2][i])),
+          E:cfcsArr(D[0].map((v,i)=>v-R[2][i]),D[1].map((v,i)=>v-R[1][i]),D[2].map((v,i)=>v-R[0][i]))};
+  let bad=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(T1[0][i][j]>T1[1][i][j]+1e-12||T1[1][i][j]>T1[2][i][j]+1e-12)bad++;
+  res.invalidP1=bad/(n*n);return res;}
+function aggregate(experts,sc){ // experts: array of n x n codes 0..4 (diag ignored)
+  const n=experts[0].length;
+  return mat(n,(i,j)=>i===j?[0,0,0]:[0,1,2].map(s=>experts.reduce((a,E)=>a+sc[E[i][j]][s],0)/experts.length));}
+function analyse(Z,experts,sc){
+  const r=pipelines(Z),n=Z.length,sg=r.P0.E.map(Math.sign),maxE=Math.max(...r.P0.E.map(Math.abs));
+  const pipes=['P1','P2','P3','P4','P5'],flags=sg.map((s,i)=>['P1','P3','P4','P5'].filter(p=>Math.sign(r[p].E[i])!==s));
+  let loo=null;
+  if(experts&&experts.length>=3){loo=Array(n).fill(0);
+    experts.forEach((_,k)=>{const E=experts.filter((_,q)=>q!==k),o=pipelines(aggregate(E,sc)).P0.E;o.forEach((v,i)=>{if(Math.sign(v)!==sg[i])loo[i]++;});});}
+  const rows=sg.map((s,i)=>({i,P:r.P0.P[i],E:r.P0.E[i],near:Math.abs(r.P0.E[i])<=0.05*maxE,
+    groups:Object.fromEntries(['P0',...pipes].map(p=>[p,r[p].E[i]>0?'C':'E'])),flags:flags[i],loo:loo?loo[i]:null}));
+  rows.forEach(x=>{x.verdict=(x.flags.length||(x.loo&&x.loo>0))?'Borderline':(x.E>0?'Stable cause':'Stable effect');});
+  return{rows,invalidP1:r.invalidP1,K:experts?experts.length:null};}
+
+
+const SAMPLE="names: Funding, Skills, Leadership, Legacy systems, Strategy, Culture\n\n0 0 1 2 2 0\n2 0 2 1 0 1\n0 3 0 2 1 4\n1 1 2 0 1 4\n1 4 3 4 0 0\n1 1 2 3 2 0\n\n0 0 0 3 2 1\n1 0 3 0 0 4\n0 2 0 4 0 4\n1 1 4 0 0 3\n2 4 1 4 0 0\n2 1 3 3 3 0\n\n0 3 1 2 3 1\n1 0 3 0 0 3\n1 2 0 4 2 4\n2 0 4 0 2 2\n0 2 2 3 0 0\n3 1 1 4 1 0\n\n0 1 2 2 1 0\n1 0 4 2 0 4\n0 3 0 3 2 4\n0 0 2 0 2 3\n2 3 3 4 0 0\n3 2 3 4 2 0";
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('scale').innerHTML=Object.entries(SCALES).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('');
+let last=null;
+function parse(txt,sc){let names=null;const lines=txt.replace(/\r/g,'').split('\n');
+  if(/^\s*names\s*:/i.test(lines[0]||'')){names=lines.shift().replace(/^\s*names\s*:/i,'').split(',').map(s=>s.trim()).filter(Boolean);}
+  const blocks=lines.join('\n').trim().split(/\n\s*\n/).map(b=>b.trim().split('\n').filter(l=>l.trim()));
+  if(!blocks.length||!blocks[0].length)throw new Error('Paste at least one matrix.');
+  if(/\(/.test(blocks[0][0])){const rows=blocks[0].map(l=>[...l.matchAll(/\(([^)]*)\)/g)].map(m=>m[1].split(/[,;\s]+/).filter(Boolean).map(Number)));
+    const n=rows.length;if(rows.some(r=>r.length!==n||r.some(t=>t.length!==3||t.some(isNaN))))throw new Error('The aggregated matrix must be square, each cell (l,m,u).');
+    const Z=rows.map((r,i)=>r.map((t,j)=>i===j?[0,0,0]:t));return{Z,experts:null,names};}
+  const ex=blocks.map(b=>b.map(l=>l.trim().split(/[\s,;]+/).map(Number)));const n=ex[0].length;
+  ex.forEach((E,k)=>{if(E.length!==n||E.some(r=>r.length!==n))throw new Error(`Expert ${k+1}: the matrix must be ${n} × ${n}.`);
+    E.forEach((r,i)=>r.forEach((v,j)=>{if(i!==j&&!(Number.isInteger(v)&&v>=0&&v<=4))throw new Error(`Expert ${k+1}, row ${i+1}, column ${j+1}: use a code from 0 to 4.`);}));});
+  const clean=ex.map(E=>E.map((r,i)=>r.map((v,j)=>i===j?0:v)));return{Z:aggregate(clean,sc),experts:clean,names};}
+function run(){$('err').textContent='';const sc=SCALES[$('scale').value].t;let p;
+  try{p=parse($('inp').value,sc);}catch(e){$('err').textContent=e.message;return;}
+  const n=p.Z.length;if(n<3){$('err').textContent='Use at least three criteria.';return;}
+  const names=Array.from({length:n},(_,i)=>p.names&&p.names[i]?p.names[i]:'C'+(i+1));
+  let a;try{a=analyse(p.Z,p.experts,sc);}catch(e){$('err').textContent='The matrix could not be inverted; check the input.';return;}
+  last={a,names};const b=a.rows.filter(r=>r.verdict==='Borderline');
+  $('headline').textContent=b.length?`${b.length} of ${n} criteria are borderline`:`All ${n} criteria keep their group`;
+  $('sub').textContent=(p.experts?`${p.experts.length} experts`+(p.experts.length<3?' (leave-one-out needs at least three)':'')+'. ':'Aggregated matrix: leave-one-out not available. ')+(a.invalidP1>0?`Separate normalization would give invalid fuzzy numbers in ${(a.invalidP1*100).toFixed(1)}% of entries.`:'');
+  const mx=Math.max(...a.rows.map(r=>Math.abs(r.E)))||1,band=5;
+  $('bars').innerHTML=[...a.rows].sort((x,y)=>y.E-x.E).map(r=>{const w=Math.abs(r.E)/mx*50,left=r.E>=0?50:50-w,col=r.verdict==='Borderline'?'var(--warn)':(r.E>0?'var(--cause)':'var(--eff)');
+    return `<div class="bar"><span class="nm" title="${esc(names[r.i])}">${esc(names[r.i])}</span><span class="track"><i class="band" style="left:${50-band/2*1}%;width:${band}%"></i><i style="left:${left}%;width:${Math.max(w,.6)}%;background:${col}"></i><i class="mid"></i></span><span class="v">${r.E.toFixed(3)}</span></div>`;}).join('')+'<p class="legend">Relation D − R under P0, sorted. Blue: stable cause. Grey: stable effect. Orange: borderline.</p>';
+  const P=['P0','P1','P2','P3','P4','P5'];
+  $('tbl').innerHTML=`<thead><tr><th>Criterion</th><th>D + R</th><th>D − R</th>${P.map(x=>`<th>${x}</th>`).join('')}<th>Expert removals that flip</th><th>Verdict</th></tr></thead><tbody>`+
+    [...a.rows].sort((x,y)=>y.P-x.P).map(r=>`<tr><td>${esc(names[r.i])}</td><td class="n">${r.P.toFixed(3)}</td><td class="n">${r.E.toFixed(3)}</td>${P.map(x=>`<td><span class="g ${r.groups[x]}${r.groups[x]!==r.groups.P0?' x':''}">${r.groups[x]}</span></td>`).join('')}<td class="n">${r.loo===null?'—':r.loo+' / '+a.K}</td><td class="vd${r.verdict==='Borderline'?' b':''}">${r.verdict}</td></tr>`).join('')+'</tbody>';}
+$('run').onclick=run;$('reset').onclick=()=>{$('inp').value=SAMPLE;$('scale').value='li';run();};
+$('copy').onclick=async()=>{if(!last)return;const P=['P0','P1','P2','P3','P4','P5'];
+  const csv=['criterion,D+R,D-R,'+P.join(',')+',loo_flips,verdict',...last.a.rows.map(r=>[JSON.stringify(last.names[r.i]),r.P.toFixed(4),r.E.toFixed(4),...P.map(x=>r.groups[x]),r.loo===null?'':r.loo,r.verdict].join(','))].join('\n');
+  try{await navigator.clipboard.writeText(csv);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy results (CSV)',1500);}catch(e){$('err').textContent='Copy was blocked by the browser.';}};
+$('inp').value=SAMPLE;run();
+}</script></body></html>
